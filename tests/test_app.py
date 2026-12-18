@@ -160,3 +160,10 @@ def test_bad_file_reports_error(tmp_path):
     w = MainWindow(interactive=False)
     with pytest.raises(RuntimeError):
         w.open_file(bad, sheets=("a", "b", None))
+
+
+def test_exe_selftest_mode(tmp_path):
+    from shift_app.__main__ import selftest
+    Lang.code = "ar"
+    out = tmp_path / "selftest.xlsx"
+    assert selftest(str(out)) == 0 and out.exists()

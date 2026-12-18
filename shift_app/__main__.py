@@ -1,10 +1,12 @@
 """تشغيل البرنامج:  python -m shift_app [ملف.xlsx]"""
 import sys
 
-from PySide6.QtGui import QColor, QFont, QPalette
+from PySide6.QtGui import QColor, QFont, QIcon, QPalette
 from PySide6.QtWidgets import QApplication
 
-from .window import MainWindow
+from shift_scheduler import __version__
+
+from .window import MainWindow, resource
 
 QSS = """
 QToolBar { background: #2F4A6D; border: 0; padding: 6px; spacing: 4px; }
@@ -56,12 +58,32 @@ def make_app(argv=None) -> QApplication:
     app.setPalette(light_palette())
     app.setFont(QFont("Segoe UI", 10))
     app.setStyleSheet(QSS)
+    app.setApplicationName("Shift Schedule Generator")
+    app.setApplicationVersion(__version__)
+    icon = resource("assets", "icon.png")
+    if icon.exists():
+        app.setWindowIcon(QIcon(str(icon)))
     return app
+
+
+def selftest(out: str) -> int:
+    """فحص سريع للـ exe من غير نافذة: يفتح البيانات التجريبية، يعمل الجدول، ويصدّره. 0 = تمام."""
+    from shift_scheduler import check
+    w = MainWindow(interactive=False)
+    if not w.open_sample() or not w.generate(sync=True):
+        return 1
+    p, s = w.result
+    if check(p, s) or not w.export_schedule(out):
+        return 2
+    w.dirty = False
+    return 0
 
 
 def main(argv=None) -> int:
     argv = sys.argv if argv is None else argv
     app = make_app(argv)
+    if len(argv) > 2 and argv[1] == "--selftest":
+        return selftest(argv[2])
     w = MainWindow()
     w.show()
     if len(argv) > 1:

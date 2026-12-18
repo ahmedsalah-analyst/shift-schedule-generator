@@ -219,7 +219,7 @@ class MainWindow(QMainWindow):
         legend = QLabel(tr("legend"))
         legend.setObjectName("hint")
         self.t_sched = self._table([tr("id"), tr("name"), tr("gender")] + [day(d) for d in DAYS],
-                                   [80, 200, 64] + [140] * 7)
+                                   [76, 180, 60] + [132] * 7)
         sched_rows = ComboDelegate(lambda _i: [(r.name, r.name) for r in self.result[0].rows] if self.result else [],
                                    self, show_value=True)
         for c in range(3, 10):
@@ -671,7 +671,7 @@ class MainWindow(QMainWindow):
 
     def open_sample(self):
         name = "فريق_تجريبي.xlsx" if Lang.code == "ar" else "sample_team_en.xlsx"
-        self.open_file(resource("sample_data", name), ask=False)
+        return self.open_file(resource("sample_data", name), ask=False)
 
     def open_file(self, path=None, sheets=None, ask=True):
         if not self._can_discard():
@@ -818,6 +818,11 @@ class MainWindow(QMainWindow):
         e = p.employees[it.row()]
         s.assignment[(e.id, DAYS[it.column() - 3])] = value(it)
         self._refresh_result()
+        bad = next((self.t_cov.item(r, c) for r in range(self.t_cov.rowCount()) for c in range(1, 15)
+                    if self.t_cov.item(r, c) and self.t_cov.item(r, c).background().color() == QColor(COLORS["bad"])),
+                   None)
+        if bad:                                                # وريه المشكلة في التغطية على طول
+            self.t_cov.scrollToItem(bad)
 
     def _refresh_result(self):
         if not self.result:
