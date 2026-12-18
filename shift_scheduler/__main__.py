@@ -59,7 +59,10 @@ def main(argv=None) -> int:
     out = a.output or str(Path(a.file).with_name(Path(a.file).stem + " - الجدول.xlsx"))
     write_schedule(out, p, s, a.lang)
     granted = sum(r.granted for r in s.requests)
-    print(f"✓ {len(p.employees)} موظف × 7 أيام — الطلبات: {granted} من {len(s.requests)} اتنفذت — {s.seconds} ث")
+    if a.lang == "ar":
+        print(f"✓ {len(p.employees)} موظف × 7 أيام — الطلبات: {granted} من {len(s.requests)} اتنفذت — {s.seconds} ث")
+    else:
+        print(f"✓ {len(p.employees)} employees × 7 days — {granted} of {len(s.requests)} requests granted — {s.seconds}s")
     print(f"  {out}")
     return 0
 

@@ -57,7 +57,8 @@ def test_first_come_first_served():
     a, b = s.requests
     assert a.granted and s.assignment[("M0", "Sat")] == "Late"
     assert not b.granted and b.reason == "full_by_earlier"
-    assert t(b.reason, "ar", **b.params) == "«Late» يوم السبت اتملت بطلبات أقدم"
+    assert t(b.reason, "ar", **b.params) == "«\u200eLate\u200e» يوم السبت اتملت بطلبات أقدم"   # LRM حوالين اسم الوردية
+    assert t(b.reason, "en", **b.params) == "«Late» on Saturday was filled by earlier requests"
 
 
 def test_one_weekly_off_per_employee():

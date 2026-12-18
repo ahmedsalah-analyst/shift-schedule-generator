@@ -1,6 +1,8 @@
 """الرسائل بالعربي والإنجليزي — المحرّك بيرجّع مفتاح + قيم، والواجهة وملف Excel بيعرضوها باللغة المختارة."""
 from __future__ import annotations
 
+LRM = "\u200e"                                     # علامة اتجاه (مش بتبان) — للأوقات جوه النص العربي
+
 MESSAGES = {
     # ── مشاكل في البيانات (قبل التوزيع) ──
     "no_employees": ("مفيش موظفين", "There are no employees"),
@@ -44,6 +46,8 @@ def t(key: str, lang: str = "ar", **params) -> str:
             shown[k] = day_name(shown[k], lang)
     if "gender" in shown:
         shown["gender"] = gender_name(shown["gender"], lang)
+    if lang == "ar" and "row" in shown:                # «08:00 - 15:00» جوه جملة عربي تفضل بنفس الترتيب
+        shown["row"] = LRM + str(shown["row"]) + LRM
     try:
         return text.format(**shown)
     except (KeyError, IndexError):

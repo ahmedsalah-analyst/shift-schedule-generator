@@ -37,6 +37,7 @@ GENDER_HEADS = {_norm(h) for h in ("Gender", "Sex", "النوع", "الجنس")}
 DAY_HEADS = {_norm(h) for h in ("Day", "اليوم")}
 ROW_HEADS = {_norm(h) for h in ("Schedule", "Shift", "Request", "Requested", "الوردية", "الطلب", "المطلوب")}
 DATE_HEADS = {_norm(h) for h in ("Request Date", "Date", "تاريخ الطلب", "التاريخ")}
+NOTE_HEADS = {_norm(h) for h in ("Notes", "Note", "Comment", "Comments", "ملاحظات", "ملاحظة")}
 KIND_HEADS = {_norm(h) for h in ("Type", "Kind", "النوع", "نوع الصف")}
 MALE = {_norm(v) for v in ("m", "male", "man", "ذكر", "ذ", "ولد", "رجل")}
 FEMALE = {_norm(v) for v in ("f", "female", "woman", "أنثى", "انثى", "ا", "بنت", "سيدة")}
@@ -199,7 +200,8 @@ def read_required(path, sheet) -> tuple[list, dict, list]:
 
 def read_requests(path, sheet, row_names) -> list:
     rows = _rows(path, sheet)
-    i, cols = _find_header(rows, [("id", ID_HEADS), ("day", DAY_HEADS), ("row", ROW_HEADS), ("date", DATE_HEADS)])
+    i, cols = _find_header(rows, [("id", ID_HEADS), ("day", DAY_HEADS), ("row", ROW_HEADS), ("date", DATE_HEADS),
+                                   ("note", NOTE_HEADS)])
     if i is None or "row" not in cols:
         raise ExcelError(f"شيت «{sheet}»: مفيش صف عناوين فيه كود الموظف واليوم والطلب")
     exact = {n: n for n in row_names}
@@ -212,11 +214,13 @@ def read_requests(path, sheet, row_names) -> list:
         day_raw = _text(r[cols["day"]]) if cols["day"] < len(r) else ""
         row_raw = _text(r[cols["row"]]) if cols["row"] < len(r) else ""
         when = r[cols["date"]] if "date" in cols and cols["date"] < len(r) else None
+        note = _text(r[cols["note"]]) if "note" in cols and cols["note"] < len(r) else ""
         reqs.append((when if isinstance(when, (dt.datetime, dt.date)) else None, pos,
-                     emp, DAY_ALIASES.get(_norm(day_raw), day_raw), exact.get(row_raw) or loose.get(_norm(row_raw), row_raw)))
+                     emp, DAY_ALIASES.get(_norm(day_raw), day_raw), exact.get(row_raw) or loose.get(_norm(row_raw), row_raw),
+                     note))
     if reqs and all(w is not None for w, *_ in reqs):
         reqs.sort(key=lambda x: (x[0], x[1]))          # «اللي طلب الأول» بتاريخ الطلب لو موجود
-    return [Request(n, emp, day, row) for n, (_w, _p, emp, day, row) in enumerate(reqs, 1)]
+    return [Request(n, emp, day, row, note) for n, (_w, _p, emp, day, row, note) in enumerate(reqs, 1)]
 
 
 def read_problem(path, employees_sheet, required_sheet, requests_sheet=None, off_per_week=1):
@@ -246,11 +250,17 @@ def _head(cell, text, fill=_HEAD, white=True):
     cell.border = _BOX
 
 
+_LTR_CENTER = Alignment(horizontal="center", vertical="center", wrap_text=True, readingOrder=1)
+_ARABIC = re.compile(r"[\u0600-\u06FF]")
+
+
 def _box(cell, value=None, fill=None, bold=False):
     if value is not None:
         cell.value = value
     cell.border = _BOX
-    cell.alignment = _CENTER
+    v = cell.value
+    times = isinstance(v, str) and any(ch.isdigit() for ch in v) and not _ARABIC.search(v)
+    cell.alignment = _LTR_CENTER if times else _CENTER       # «08:00 - 15:00» تفضل بالترتيب ده في الشيت العربي
     if fill:
         cell.fill = fill
     if bold:
@@ -373,6 +383,39 @@ def write_template(path, n_male: int, n_female: int, lang: str = "ar", shifts=No
     wb.save(path)
 
 
+def write_input(path, p: Problem, lang: str = "ar"):
+    """يحفظ بيانات الفريق (الموظفين، والمطلوب، والطلبات) بشكل القالب نفسه — عشان تتفتح تاني."""
+    shifts = [r.name for r in p.shift_rows]
+    off = p.off_row.name if p.off_row else "OFF"
+    leaves = [r.name for r in p.leave_rows]
+    write_template(path, p.count("M"), p.count("F") + sum(e.gender not in GENDERS for e in p.employees), lang,
+                   shifts=shifts or None, leaves=leaves, off_name=off)
+    wb = openpyxl.load_workbook(path)
+    emp_ws, req_ws, rq_ws = wb.worksheets
+    extras = []
+    for e in p.employees:
+        extras += [k for k in e.extra if k not in extras]
+    for c, h in enumerate(extras or [_l("team", lang)], 4):
+        _head(emp_ws.cell(1, c), h)
+    for r, e in enumerate(p.employees, 2):
+        for c, v in enumerate([e.id, e.name, e.gender] + [e.extra.get(k) for k in extras], 1):
+            _box(emp_ws.cell(r, c), v)
+    order = shifts + [off] + leaves
+    for n, name in enumerate(order):
+        if p.row(name) and p.row(name).kind == LEAVE:
+            continue
+        for k, d in enumerate(DAYS):
+            for j, g in enumerate(GENDERS):
+                req_ws.cell(3 + n, 3 + 2 * k + j, p.need(name, d, g))
+    for r, q in enumerate(sorted(p.requests, key=lambda x: x.order), 2):
+        rq_ws.cell(r, 2, q.employee_id)
+        rq_ws.cell(r, 5, day_name(q.day, lang))
+        rq_ws.cell(r, 6, q.row)
+        if q.note:
+            rq_ws.cell(r, 8, q.note)
+    wb.save(path)
+
+
 # ── تصدير الجدول ──
 def write_schedule(path, p: Problem, s: Solution, lang: str = "ar"):
     """3 شيتات: الجدول (الموظفين × الأيام)، والتغطية (المطلوب / الموجود)، والطلبات (اتنفذ ولا لأ وليه)."""
@@ -453,4 +496,4 @@ def write_schedule(path, p: Problem, s: Solution, lang: str = "ar"):
 
 
 __all__ = ["sheet_names", "guess_sheets", "read_problem", "read_employees", "read_required", "read_requests",
-           "write_template", "write_schedule", "ExcelError", "guess_kind"]
+           "write_template", "write_input", "write_schedule", "ExcelError", "guess_kind"]
