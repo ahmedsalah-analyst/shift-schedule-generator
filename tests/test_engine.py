@@ -103,3 +103,22 @@ def test_bad_data_is_reported():
     p2 = team()
     p2.rows = [r for r in p2.rows if r.kind != OFF]
     assert "no_off_row" in {i.code for i in validate(p2)}
+
+
+def test_request_that_leaves_no_day_off_is_a_conflict():
+    """الذكور راحتهم السبت→الثلاثاء بس. لو M0 خد وردية في الأربع أيام دول، مش هيلاقي يوم راحة."""
+    p = team([("M0", d, "Late") for d in ("Sat", "Sun", "Mon", "Tue")])
+    s = solve(p)
+    assert [r.granted for r in s.requests] == [True, True, True, False]
+    assert s.requests[3].reason == "conflict"
+    assert check(p, s) == []
+
+
+def test_leave_that_blocks_every_day_off_is_reported():
+    p = team()
+    for d in ("Sat", "Sun", "Mon", "Tue"):                    # M0 إجازة في كل أيام الراحة المتاحة للذكور
+        p.requests.append(Request(len(p.requests) + 1, "M0", d, "AL"))
+        p.required[("Early", d, "M")] -= 1
+    with pytest.raises(ScheduleError) as e:
+        solve(p)
+    assert e.value.issues[0].code == "infeasible"
